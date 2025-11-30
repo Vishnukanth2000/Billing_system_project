@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Billing System</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; max-width: 900px; margin: 0 auto; }
+        .container { border: 1px solid #ccc; padding: 20px; margin-bottom: 20px; }
+        h3 { text-align: center; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .row { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
+        input { padding: 8px; flex: 1; }
+        .btn { padding: 8px 15px; cursor: pointer; background: #eee; border: 1px solid #ccc; }
+        .btn-green { background: #dff0d8; border: 1px solid #d6e9c6; color: #3c763d; }
+        .btn-add { background: #6c757d; color: white; border: none; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 0.9em; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: right; }
+        th { background-color: #f2f2f2; text-align: center; }
+        .hidden { display: none; }
+        .summary { text-align: right; margin-top: 20px; line-height: 1.6; }
+        .denom-section { display: flex; }
+        .denom-list { width: 200px; }
+        .denom-row { display: flex; justify-content: space-between; margin-bottom: 5px; }
+        .denom-row label { width: 50px; text-align: right; margin-right: 10px; }
+        .denom-row input { width: 80px; }
+        .error { color: red; text-align: center; }
+        .history-section { margin-top: 40px; border-top: 2px solid #333; padding-top: 20px;}
+    </style>
+</head>
+<body>
+
+    <!-- Page 1: Input Form -->
+    <div id="page1" class="container">
+        <h3>Billing Page</h3>
+        <div class="error" id="error-msg"></div>
+
+        <div class="row">
+            <label style="width: 120px;">Customer Email</label>
+            <input type="email" id="customerEmail" placeholder="Email ID" required>
+        </div>
+
+        <div style="text-align: right; margin: 10px 0;">
+            <button class="btn btn-add" onclick="addProductRow()">Add New</button>
+        </div>
+
+        <div id="billSection">
+            <!-- Dynamic Rows go here -->
+            <div class="row product-row">
+                <input type="text" placeholder="Product ID" class="p-id" required>
+                <input type="number" placeholder="Quantity" class="p-qty" min="1" required>
+            </div>
+        </div>
+
+        <hr>
+
+        <div class="denom-section">
+            <div class="denom-list">
+                <h4>Denominations</h4>
+                <!-- Hardcoded for simplicity based on image -->
+                <div class="denom-row"><label>500</label><input type="number" id="d500" value="0"></div>
+                <div class="denom-row"><label>50</label><input type="number" id="d50" value="0"></div>
+                <div class="denom-row"><label>20</label><input type="number" id="d20" value="0"></div>
+                <div class="denom-row"><label>10</label><input type="number" id="d10" value="0"></div>
+                <div class="denom-row"><label>5</label><input type="number" id="d5" value="0"></div>
+                <div class="denom-row"><label>2</label><input type="number" id="d2" value="0"></div>
+                <div class="denom-row"><label>1</label><input type="number" id="d1" value="0"></div>
+            </div>
+            <div style="flex: 1;"></div>
+        </div>
+
+        <div class="row" style="margin-top: 20px;">
+            <label style="width: 150px;">Cash paid by customer</label>
+            <input type="number" id="cashPaid" placeholder="Amount">
+        </div>
+
+        <div style="text-align: right; margin-top: 20px;">
+            <button class="btn">Cancel</button>
+            <button class="btn btn-green" onclick="generateBill()">Generate Bill</button>
+        </div>
+        
+        <!-- History Lookup -->
+        <div style="margin-top: 30px; border-top: 1px dashed #ccc; padding-top:10px;">
+            <h4>View Previous Purchases</h4>
+            <div class="row">
+                <input type="text" id="historyEmail" placeholder="Enter Email">
+                <button class="btn" onclick="fetchHistory()">Search</button>
+            </div>
+            <div id="historyResults"></div>
+        </div>
+    </div>
+
+    <!-- Page 2: Output Bill -->
+    <div id="page2" class="container hidden">
+        <h3>Billing Page (Invoice)</h3>
+        
+        <p><strong>Customer Email:</strong> <span id="outEmail"></span></p>
+
+        <table id="billTable">
+            <thead>
+                <tr>
+                    <th>Product ID</th>
+                    <th>Unit Price</th>
+                    <th>Quantity</th>
+                    <th>Purchase Price</th>
+                    <th>Tax %</th>
+                    <th>Tax Payable</th>
+                    <th>Total Price</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
+        <div class="summary">
+            <div>Total price without tax: <span id="sumTotalNoTax"></span></div>
+            <div>Total tax payable: <span id="sumTotalTax"></span></div>
+            <div>Net price of purchased item: <span id="sumNet"></span></div>
+            <div>Rounded down value: <span id="sumRounded"></span></div>
+            <div><strong>Balance payable to customer: <span id="sumBalance"></span></strong></div>
+        </div>
+
+        <hr>
+        <div style="text-align: right;">
+            <h4>Balance Denomination:</h4>
+            <div id="balanceDenoms"></div>
+        </div>
+        
+        <div style="text-align: center; margin-top:20px;">
+            <button class="btn" onclick="window.location.reload()">New Bill</button>
+        </div>
+    </div>
+
+    <script>
+        // 1. Add Product Row
+        function addProductRow() {
+            const container = document.getElementById('billSection');
+            const div = document.createElement('div');
+            div.className = 'row product-row';
+            div.innerHTML = `
+                <input type="text" placeholder="Product ID" class="p-id" required>
+                <input type="number" placeholder="Quantity" class="p-qty" min="1" required>
+                <button class="btn" onclick="this.parentElement.remove()" style="padding:2px 5px; color:red;">X</button>
+            `;
+            container.appendChild(div);
+        }
+
+        // 2. Generate Bill
+        async function generateBill() {
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.innerText = '';
+            
+            // Gather Data
+            const email = document.getElementById('customerEmail').value;
+            const cashPaid = document.getElementById('cashPaid').value;
+            
+            if(!email || !cashPaid) {
+                errorDiv.innerText = "Please fill email and cash paid.";
+                return;
+            }
+
+            // Gather Items
+            const itemRows = document.querySelectorAll('.product-row');
+            const items = [];
+            itemRows.forEach(row => {
+                const pid = row.querySelector('.p-id').value;
+                const qty = row.querySelector('.p-qty').value;
+                if(pid && qty) {
+                    items.push({ product_id: pid, quantity: parseInt(qty) });
+                }
+            });
+
+            if(items.length === 0) {
+                errorDiv.innerText = "Please add at least one product.";
+                return;
+            }
+
+            // Gather Denominations
+            const denoms = {
+                count_500: parseInt(document.getElementById('d500').value) || 0,
+                count_50: parseInt(document.getElementById('d50').value) || 0,
+                count_20: parseInt(document.getElementById('d20').value) || 0,
+                count_10: parseInt(document.getElementById('d10').value) || 0,
+                count_5: parseInt(document.getElementById('d5').value) || 0,
+                count_2: parseInt(document.getElementById('d2').value) || 0,
+                count_1: parseInt(document.getElementById('d1').value) || 0,
+            };
+
+            const payload = {
+                customer_email: email,
+                items: items,
+                denominations: denoms,
+                cash_paid: parseFloat(cashPaid)
+            };
+
+            try {
+                const response = await fetch('/api/generate-bill/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if(response.ok) {
+                    renderPage2(data);
+                } else {
+                    errorDiv.innerText = data.error || JSON.stringify(data);
+                }
+            } catch (e) {
+                errorDiv.innerText = "Server Error: " + e.message;
+            }
+        }
+
+        // 3. Render Page 2
+        function renderPage2(data) {
+            document.getElementById('page1').classList.add('hidden');
+            document.getElementById('page2').classList.remove('hidden');
+
+            document.getElementById('outEmail').innerText = data.customer_email;
+            
+            const tbody = document.querySelector('#billTable tbody');
+            tbody.innerHTML = '';
+            data.items.forEach(item => {
+                const tr = `<tr>
+                    <td>${item.product_id}</td>
+                    <td>${item.unit_price}</td>
+                    <td>${item.quantity}</td>
+                    <td>${item.purchase_price}</td>
+                    <td>${item.tax_percent}%</td>
+                    <td>${item.tax_payable}</td>
+                    <td>${item.total_price}</td>
+                </tr>`;
+                tbody.innerHTML += tr;
+            });
+
+            document.getElementById('sumTotalNoTax').innerText = data.summary.total_without_tax;
+            document.getElementById('sumTotalTax').innerText = data.summary.total_tax;
+            document.getElementById('sumNet').innerText = data.summary.net_price;
+            document.getElementById('sumRounded').innerText = data.summary.rounded_price;
+            document.getElementById('sumBalance').innerText = data.summary.balance_payable;
+
+            const denomDiv = document.getElementById('balanceDenoms');
+            let denomHtml = '';
+            for (const [note, count] of Object.entries(data.balance_denominations)) {
+                if(count > 0) denomHtml += `<div>${note}: ${count}</div>`;
+            }
+            denomDiv.innerHTML = denomHtml || "No change needed or exact change given.";
+        }
+
+        // 4. View History
+        async function fetchHistory() {
+            const email = document.getElementById('historyEmail').value;
+            const resDiv = document.getElementById('historyResults');
+            resDiv.innerHTML = 'Loading...';
+            
+            const response = await fetch(`/api/history/?email=${email}`);
+            const data = await response.json();
+            
+            if(data.length === 0) {
+                resDiv.innerHTML = "No purchases found.";
+                return;
+            }
+
+            let html = '<ul>';
+            data.forEach(bill => {
+                let itemsStr = bill.items.map(i => `${i.product_id} (x${i.quantity})`).join(', ');
+                html += `<li>Date: ${new Date(bill.date).toLocaleString()} | Total: ${bill.total} | Items: ${itemsStr}</li>`;
+            });
+            html += '</ul>';
+            resDiv.innerHTML = html;
+        }
+    </script>
+</body>
+</html> 
